@@ -1,0 +1,151 @@
+# Live demo: shop page, SQL engine and dashboard, on top of docker-compose.yml.
+# Start it with scripts/demo.sh, which passes both files to Docker Compose.
+#
+# It also makes Spark smaller, so that everything fits on a 16 GB laptop: one
+# executor per application instead of two, with the same number of cores.
+
+x-lean-spark: &lean-spark ./config/spark/spark-defaults.demo.conf:/opt/spark/conf/spark-defaults.conf:ro
+
+x-shop-code: &shop-code
+  image: composable-lakehouse/spark:local
+  networks: [lakehouse]
+  init: true
+
+services:
+  # --- Smaller Spark -------------------------------------------------------
+  # MALLOC_ARENA_MAX: fewer memory pools per process, so less stays reserved.
+  spark-master:
+    environment: &small-daemon
+      SPARK_DAEMON_MEMORY: 256m
+      SPARK_DAEMON_JAVA_OPTS: -XX:+UseSerialGC
+      MALLOC_ARENA_MAX: 2
+
+  spark-worker:
+    environment:
+      <<: *small-daemon
+      SPARK_WORKER_MEMORY: 2g
+
+  airflow-scheduler:
+    environment:
+      MALLOC_ARENA_MAX: 2
+    volumes: [*lean-spark]
+
+  streaming:
+    environment:
+      MALLOC_ARENA_MAX: 2
+      STREAM_TRIGGER: ${DEMO_STREAM_TRIGGER:-10 seconds}
+    volumes: [*lean-spark]
+
+  # --- SQL on the Delta tables --------------------------------------------
+  trino:
+    image: trinodb/trino:484
+    environment:
+      S3_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?run scripts/init_env.sh first}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?run scripts/init_env.sh first}
+    ports:
+      - "127.0.0.1:8082:8080"
+    volumes:
+      - ./infrastructure/trino:/etc/trino:ro
+    depends_on:
+      minio-init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "/usr/lib/trino/bin/health-check"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+    mem_limit: 1500m
+    networks: [lakehouse]
+    restart: unless-stopped
+
+  # --- Dashboard ----------------------------------------------------------
+  metabase-db:
+    image: postgres:17-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?run scripts/init_env.sh first}
+    # Metabase keeps its settings in its own database of the existing server.
+    command:
+      - sh
+      - -c
+      - >-
+        psql -h postgres -U airflow -tAc "SELECT 1 FROM pg_database WHERE datname = 'metabase'"
+        | grep -q 1 || createdb -h postgres -U airflow metabase
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [lakehouse]
+    restart: "no"
+
+  metabase:
+    image: metabase/metabase:v0.66.3.4
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: postgres
+      MB_DB_PORT: 5432
+      MB_DB_DBNAME: metabase
+      MB_DB_USER: airflow
+      MB_DB_PASS: ${POSTGRES_PASSWORD:?run scripts/init_env.sh first}
+      MB_CHECK_FOR_UPDATES: "false"
+      MALLOC_ARENA_MAX: 2
+      JAVA_OPTS: -Xms128m -Xmx640m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=128m -XX:TieredStopAtLevel=1
+    ports:
+      - "127.0.0.1:3030:3000"
+    depends_on:
+      metabase-db: {condition: service_completed_successfully}
+      trino: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 120s
+    mem_limit: 1800m
+    networks: [lakehouse]
+    restart: unless-stopped
+
+  serving-setup:
+    <<: *shop-code
+    command: ["python3", "-m", "lakehouse.serving.setup"]
+    environment:
+      METABASE_ADMIN_EMAIL: &metabase-email demo@lakehouse.local
+      METABASE_ADMIN_PASSWORD: ${METABASE_ADMIN_PASSWORD:?run scripts/init_env.sh first}
+    volumes:
+      - ./src:/opt/lakehouse/src:ro
+      - ./config:/opt/lakehouse/config:ro
+    depends_on:
+      trino: {condition: service_healthy}
+      metabase: {condition: service_healthy}
+    restart: on-failure
+
+  # --- Shop ---------------------------------------------------------------
+  eshop:
+    <<: *shop-code
+    command: ["python3", "-m", "lakehouse.eshop.server"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?run scripts/init_env.sh first}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?run scripts/init_env.sh first}
+      S3_ENDPOINT: http://minio:9000
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      SHOP_EVENTS_PER_SECOND: ${SHOP_EVENTS_PER_SECOND:-2}
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?run scripts/init_env.sh first}
+      METABASE_ADMIN_EMAIL: *metabase-email
+      METABASE_ADMIN_PASSWORD: ${METABASE_ADMIN_PASSWORD:?run scripts/init_env.sh first}
+    # This page has no login: never publish it beyond this computer.
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ./src:/opt/lakehouse/src:ro
+      - ./config:/opt/lakehouse/config:ro
+      - ./data:/opt/lakehouse/data:ro
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+      minio-init: {condition: service_completed_successfully}
+      airflow-apiserver: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://localhost:8090/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 400m
+    restart: unless-stopped

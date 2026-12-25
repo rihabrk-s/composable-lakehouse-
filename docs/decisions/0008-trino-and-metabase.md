@@ -29,7 +29,8 @@ shows them through its built-in Starburst driver, which also works with Trino.
 **Consequences.**
 - Live figures are computed from Silver, because the batch Gold tables only
   change when a batch ends. `gold.orders_per_minute` is the exception.
-- Nobody should write through Trino. It does not use the project's log store
-  ([0004](0004-concurrent-commits.md)), and a second writer was never tested.
+- Trino refuses writes from everyone except the setup job, which only registers
+  tables (`infrastructure/trino/access.json`). It does not use the project's log
+  store ([0004](0004-concurrent-commits.md)), so its commits could conflict with Spark's.
 - The dashboard is shared without a login so that the shop page can show it. This
   is acceptable only because every port listens on 127.0.0.1.
