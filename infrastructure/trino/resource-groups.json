@@ -1,0 +1,6 @@
+{
+  "rootGroups": [
+    {"name": "all", "softMemoryLimit": "90%", "hardConcurrencyLimit": 3, "maxQueued": 200}
+  ],
+  "selectors": [{"group": "all"}]
+}

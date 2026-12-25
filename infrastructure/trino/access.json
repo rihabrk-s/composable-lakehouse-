@@ -1,0 +1,13 @@
+{
+  "schemas": [
+    {"user": "lakehouse", "owner": true},
+    {"owner": false}
+  ],
+  "tables": [
+    {"user": "lakehouse", "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE", "OWNERSHIP"]},
+    {"privileges": ["SELECT"]}
+  ],
+  "procedures": [
+    {"user": "lakehouse", "privileges": ["EXECUTE"]}
+  ]
+}
