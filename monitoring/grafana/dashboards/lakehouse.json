@@ -171,7 +171,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "custom": {}
+          "custom": {},
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
         },
         "overrides": []
       },
@@ -279,7 +283,7 @@
         "x": 0,
         "y": 12,
         "w": 12,
-        "h": 10
+        "h": 12
       },
       "fieldConfig": {
         "defaults": {
@@ -322,13 +326,26 @@
         "x": 12,
         "y": 12,
         "w": 12,
-        "h": 10
+        "h": 12
       },
       "fieldConfig": {
         "defaults": {
           "custom": {}
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rule"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 260
+              }
+            ]
+          }
+        ]
       },
       "options": {},
       "targets": [
@@ -339,7 +356,7 @@
             "uid": "prometheus"
           },
           "expr": "sort_desc(lakehouse_quality_violations > 0)",
-          "legendFormat": "",
+          "legendFormat": "__auto",
           "instant": true,
           "format": "table"
         }
@@ -356,6 +373,13 @@
             },
             "renameByName": {
               "Value": "rows"
+            },
+            "indexByName": {
+              "entity": 0,
+              "rule": 1,
+              "severity": 2,
+              "Value": 3,
+              "pipeline": 4
             }
           }
         }
@@ -372,7 +396,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 24,
         "w": 12,
         "h": 7
       },
@@ -407,7 +431,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 22,
+        "y": 24,
         "w": 12,
         "h": 7
       },

@@ -3,6 +3,9 @@
 To check a new format, add its name to ``FORMATS``.
 """
 
+import logging
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from lakehouse.storage import TableNotFoundError, TableRef
@@ -94,3 +97,16 @@ def test_metadata_and_optimize(storage, frame):
     storage.optimize(TABLE, ["id"])
     assert storage.get_table_metadata(TABLE).num_files < before.num_files
     assert len(rows(storage)) == 4
+
+
+def test_conflicting_merges_are_retried(make_context, frame, caplog):
+    storage = make_context(storage__commit_retries=20).storage
+    storage.write(frame((1, "0", "x")), TABLE)
+
+    def merge(number):
+        storage.merge(frame((1, str(number), "x"), (number, "new", "x")), TABLE, ["id"])
+
+    with caplog.at_level(logging.WARNING), ThreadPoolExecutor(4) as pool:
+        list(pool.map(merge, range(2, 14)))
+    assert {row[0] for row in rows(storage)} == set(range(1, 14))
+    assert "Concurrent commit, retrying" in caplog.messages, "no conflict was provoked"

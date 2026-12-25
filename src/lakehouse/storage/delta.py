@@ -8,7 +8,18 @@ import time
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
-from delta.exceptions import DeltaConcurrentModificationException
+# Importing this module makes PySpark raise Delta's conflict errors as Python
+# classes. Without it they arrive as plain Java errors and are never retried.
+import delta.exceptions.captured  # noqa: F401
+from delta.exceptions import (
+    ConcurrentAppendException,
+    ConcurrentDeleteDeleteException,
+    ConcurrentDeleteReadException,
+    ConcurrentWriteException,
+    DeltaConcurrentModificationException,
+    MetadataChangedException,
+    ProtocolChangedException,
+)
 from delta.tables import DeltaTable
 
 from lakehouse.storage.base import (
@@ -24,6 +35,17 @@ if TYPE_CHECKING:
     from pyspark.sql.streaming import DataStreamWriter
 
 logger = logging.getLogger(__name__)
+
+# In Python these do not inherit from DeltaConcurrentModificationException.
+_CONFLICTS = (
+    ConcurrentAppendException,
+    ConcurrentDeleteDeleteException,
+    ConcurrentDeleteReadException,
+    ConcurrentWriteException,
+    DeltaConcurrentModificationException,
+    MetadataChangedException,
+    ProtocolChangedException,
+)
 
 
 class DeltaStorageAdapter(StorageAdapter):
@@ -58,7 +80,7 @@ class DeltaStorageAdapter(StorageAdapter):
             try:
                 action()
                 return
-            except DeltaConcurrentModificationException as error:
+            except _CONFLICTS as error:
                 if attempt == self._commit_retries:
                     raise
                 delay = self._commit_backoff_seconds * 2**attempt * random.uniform(0.5, 1.5)

@@ -87,8 +87,9 @@ All services share one Docker network. Published ports listen on 127.0.0.1 only.
 
 ## Resources
 
-The Spark worker offers 4 cores and 3 GB. A batch job and the streaming
-application use 2 cores and 2 GB at most each, so both fit. If the worker is made
-smaller, a batch job waits while the stream runs.
+The Spark worker offers 4 cores and 3 GB, which is room for three executors of
+1 GB. Each application asks for at most two: the stream normally holds two, and a
+batch job then runs with one. When hourly maintenance coincides with a batch run,
+one of them waits for the other. With more memory, raise `SPARK_WORKER_MEMORY`.
 
 Decisions and their reasons are in [decisions](decisions/README.md).
