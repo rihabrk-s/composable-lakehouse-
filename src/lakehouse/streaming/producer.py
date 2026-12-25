@@ -8,6 +8,7 @@ import signal
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from datetime import datetime, timezone
 
 from confluent_kafka import KafkaError, Producer
@@ -39,13 +40,20 @@ class EventPublisher:
             }
         )
 
-    def publish(self, message: Message) -> None:
-        """Queue one message. The key keeps the events of an order in sequence."""
+    def publish(
+        self, message: Message, on_stored: Callable[[str, int, int], None] | None = None
+    ) -> None:
+        """Queue one message. The key keeps the events of an order in sequence.
+
+        ``on_stored`` receives the topic, partition and offset once Kafka has it.
+        """
         topic = self._topics["payments" if message.event_type.startswith("payment") else "orders"]
 
-        def on_delivery(error: KafkaError | None, _: KafkaMessage) -> None:
+        def on_delivery(error: KafkaError | None, stored: KafkaMessage) -> None:
             if error is None:
                 self.delivered[message.kind] += 1
+                if on_stored:
+                    on_stored(stored.topic(), stored.partition(), stored.offset())
             else:
                 self.failed += 1
                 logger.error("Delivery failed", extra={"key": message.key, "error": str(error)})
@@ -60,7 +68,7 @@ class EventPublisher:
                 self._producer.poll(0.5)
         self._producer.poll(0)
 
-    def close(self, timeout: float = 30) -> int:
+    def flush(self, timeout: float = 30) -> int:
         """Wait for queued messages; return how many are still undelivered."""
         return self._producer.flush(timeout)
 
@@ -100,7 +108,7 @@ def run(
             logger.info("Progress", extra={"delivered": dict(publisher.delivered)})
         if rate > 0:  # keep to the schedule, whatever publishing costs
             stop.wait(max(0.0, started + count / rate - time.monotonic()))
-    undelivered = publisher.close()
+    undelivered = publisher.flush()
     logger.info(
         "Producer stopped",
         extra={

@@ -9,6 +9,7 @@ from confluent_kafka import Consumer, Producer
 from confluent_kafka.admin import AdminClient, NewTopic
 from pyspark.sql import functions as F
 
+from lakehouse.eshop.orders import OrderDesk
 from lakehouse.ingestion.generator import master_data
 from lakehouse.storage.tables import (
     BRONZE_EVENTS,
@@ -186,3 +187,30 @@ def test_event_after_watermark_is_reconciled(stream):
 
     reconcile_minutes(context)
     assert old_count() == [2]
+
+
+def test_orders_from_the_shop_reach_silver_and_invalid_ones_do_not(stream):
+    context, publish = stream
+    master = master_data(1, 20, 10)
+    desk = OrderDesk(master)
+    customer = master.customers[0]["customer_id"]
+    product = next(p for p in master.products if p["is_active"])
+    items = [{"product_id": product["product_id"], "quantity": 2}]
+    kept = desk.place(customer, items, "card")
+    cancelled = desk.place(customer, items, "paypal", payment_accepted=False)
+    invalid = desk.invalid(customer)
+    messages = [*kept.messages, *cancelled.messages, *invalid.messages]
+    publish(as_messages([*messages, desk.cancel(cancelled.order_id, customer)]))
+
+    StreamingPipeline(context).start(available_now=True)
+
+    orders = {row["order_id"]: row for row in context.storage.read(silver("orders")).collect()}
+    assert set(orders) == {kept.order_id, cancelled.order_id}
+    assert orders[kept.order_id]["total_amount"] == kept.total
+    assert orders[cancelled.order_id]["status"] == "cancelled"
+    payments = context.storage.read(silver("payments")).collect()
+    assert {row["order_id"]: row["status"] for row in payments} == {
+        kept.order_id: "completed", cancelled.order_id: "failed",
+    }  # fmt: skip
+    (rejected,) = context.storage.read(REJECTED_RECORDS).collect()
+    assert set(rejected["reasons"]) == {"order_items_valid", "total_amount_valid"}
