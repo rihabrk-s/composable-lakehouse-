@@ -1,0 +1,28 @@
+# Shown on the Prometheus "Alerts" page. No notification channel is configured.
+groups:
+  - name: lakehouse
+    rules:
+      - alert: PipelineStepFailed
+        expr: lakehouse_step_success == 0
+        labels: {severity: critical}
+        annotations:
+          summary: "The last run of {{ $labels.step }} failed"
+      - alert: StreamingServiceDown
+        expr: up{job="streaming"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "The streaming service does not answer"
+      - alert: StreamFallingBehind
+        expr: lakehouse_stream_kafka_lag > 10000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Query {{ $labels.query }} has a backlog of {{ $value }} messages"
+      - alert: HighRejectionRate
+        expr: >
+          lakehouse_step_rows{kind="rejected"}
+          / ignoring(kind) (lakehouse_step_rows{kind="read"} > 0) > 0.1
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.step }} rejected {{ $value | humanizePercentage }} of its rows"
