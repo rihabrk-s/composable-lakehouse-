@@ -49,3 +49,18 @@ streaming:
 monitoring:
   exporter_port: 9109
   refresh_seconds: 30
+
+# The shop page of the live demo (docker-compose.demo.yml).
+eshop:
+  port: 8090
+  visitors_per_second: ${SHOP_EVENTS_PER_SECOND:-2}   # simulated traffic at start
+  max_events_per_second: 10
+  refresh_seconds: 3
+  airflow_url: ${AIRFLOW_URL:-http://airflow-apiserver:8080}
+  dashboard_url: ${DASHBOARD_URL:-http://localhost:3030}   # as seen by the browser
+
+serving:
+  trino_url: ${TRINO_URL:-http://trino:8080}
+  metabase_url: ${METABASE_URL:-http://metabase:3000}
+  dashboard_file: ${DASHBOARD_FILE:-/opt/lakehouse/config/dashboard.yaml}
+  retry_seconds: 15

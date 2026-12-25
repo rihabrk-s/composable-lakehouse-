@@ -28,7 +28,7 @@ flowchart LR
     events[Event producer] --> kafka[(Kafka)] --> spark
     spark --> bronze[(Bronze)] --> silver[(Silver)] --> gold[(Gold)]
     spark --> rejected[(Rejected records and dead letter topic)]
-    gold --> sql[SQL queries]
+    gold --> sql[SQL queries and Metabase dashboard]
 ```
 
 More in [architecture](docs/architecture.md), [pipeline design](docs/pipeline_design.md),
@@ -44,6 +44,7 @@ More in [architecture](docs/architecture.md), [pipeline design](docs/pipeline_de
 | MinIO | Object storage | S3 API without a cloud account |
 | Apache Airflow 3.3 | Batch orchestration | Schedules, retries and run history |
 | PostgreSQL 17 | Airflow metadata | |
+| Trino, Metabase | SQL and dashboard on the Delta tables (optional) | They read the tables where they are, without a copy |
 | Prometheus, Grafana | Monitoring | |
 
 Reasons and rejected alternatives are in the [decision records](docs/decisions/README.md).
@@ -108,6 +109,19 @@ docker compose --profile monitoring up -d
 Open the dashboard *Composable Lakehouse* in Grafana. Alerts are listed at
 http://localhost:9090/alerts.
 
+### Start the live demo
+
+```bash
+scripts/demo.sh start
+```
+
+A shop page sends each order to Kafka and shows it moving through Bronze, Silver
+and Gold. A button drops a batch of files, which Airflow processes. A Metabase
+dashboard, fed by Trino, follows the sales. It needs 10 GB of memory for Docker:
+see the [live demo](docs/live_demo.md).
+
+![Shop page of the live demo](docs/images/shop.png)
+
 [Demonstration scenarios](docs/demo.md) show recovery, reprocessing and invalid
 data step by step.
 
@@ -137,7 +151,7 @@ docker compose exec -T airflow-scheduler python - < tests/integration/check_dags
 
 | Problem | Solution |
 |---|---|
-| `run scripts/init_env.sh first` | `.env` is missing; run that script |
+| `run scripts/init_env.sh first` | `.env` is missing or lacks a new setting; run that script |
 | Permission error in `data/` on Linux | Set `AIRFLOW_UID` in `.env` to the output of `id -u`, then `docker compose up -d` |
 | A batch task waits with "Initial job has not accepted any resources" | The worker is too small for a batch job next to the stream; raise `SPARK_WORKER_MEMORY` or stop streaming |
 | `Current batch is falling behind` in the streaming log | A micro-batch took longer than the trigger. It catches up; raise `STREAM_TRIGGER` if it is constant |
@@ -157,4 +171,3 @@ docker compose exec -T airflow-scheduler python - < tests/integration/check_dags
 
 - An Iceberg adapter, checked by the existing storage contract tests.
 - A tool that sends dead letters back after repair.
-- A catalogue and SQL endpoint, so that BI tools can connect.

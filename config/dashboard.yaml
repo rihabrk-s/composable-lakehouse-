@@ -1,0 +1,320 @@
+# The Metabase dashboard. `lakehouse.serving.setup` creates it once; later
+# changes in Metabase are kept. To create it again from this file, move the
+# old one to the trash in Metabase and run:
+#   scripts/demo.sh dashboard
+#
+# at: [row, column, width, height] on Metabase's grid of 24 columns.
+# Revenue follows docs/data_dictionary.md: lines of orders that are not cancelled.
+
+name: Zellij en direct
+description: Les ventes de la boutique, lues par Trino dans les tables Delta.
+
+tabs:
+  # ---------------------------------------------------------------------------
+  - name: En direct
+    cards:
+      - at: [0, 0, 24, 1]
+        text: "**Ce qui se passe maintenant.** Ces chiffres viennent des commandes reçues par Kafka, nettoyées par Spark dans la couche Silver. Heures en UTC."
+
+      - name: Chiffre d'affaires du jour
+        at: [1, 0, 6, 3]
+        display: scalar
+        settings:
+          column_settings:
+            '["name","ca"]': {number_style: currency, currency: EUR, currency_style: symbol, decimals: 0}
+        sql: |
+          SELECT COALESCE(SUM(i.line_amount), 0) AS ca
+          FROM silver.orders o JOIN silver.order_items i ON i.order_id = o.order_id
+          WHERE o.order_date = current_date AND o.status <> 'cancelled'
+
+      - name: Commandes du jour
+        at: [1, 6, 6, 3]
+        display: scalar
+        sql: |
+          SELECT COUNT(*) AS commandes FROM silver.orders WHERE order_date = current_date
+
+      - name: Clients différents aujourd'hui
+        at: [1, 12, 6, 3]
+        display: scalar
+        sql: |
+          SELECT COUNT(DISTINCT customer_id) AS clients
+          FROM silver.orders WHERE order_date = current_date
+
+      - name: Commandes annulées aujourd'hui
+        at: [1, 18, 6, 3]
+        display: scalar
+        settings:
+          column_settings:
+            '["name","taux"]': {number_style: percent, decimals: 1}
+        sql: |
+          SELECT CAST(COUNT_IF(status = 'cancelled') AS double) / NULLIF(COUNT(*), 0) AS taux
+          FROM silver.orders WHERE order_date = current_date
+
+      - name: Commandes par minute, dernière heure
+        description: Table gold.orders_per_minute, tenue à jour par Spark Structured Streaming. La dernière minute peut encore monter.
+        at: [4, 0, 16, 7]
+        display: area
+        settings:
+          graph.dimensions: [minute]
+          graph.metrics: [commandes]
+          graph.x_axis.title_text: Heure (UTC)
+          graph.y_axis.title_text: Commandes
+          series_settings:
+            commandes: {color: "#1F5FBF", title: Commandes, line.interpolate: linear, line.marker_enabled: false}
+        sql: |
+          SELECT now.minute - INTERVAL '1' MINUTE * n AS minute, COALESCE(g.orders_created, 0) AS commandes
+          FROM (SELECT date_trunc('minute', current_timestamp) AS minute) AS now
+          CROSS JOIN UNNEST(sequence(1, 60)) AS s(n)
+          LEFT JOIN gold.orders_per_minute g ON g.minute_start = now.minute - INTERVAL '1' MINUTE * n
+          ORDER BY 1
+
+      - name: Chiffre d'affaires du jour par segment
+        description: Quel type de client achète en ce moment ?
+        at: [4, 16, 8, 7]
+        display: row
+        settings:
+          graph.dimensions: [segment]
+          graph.metrics: [ca]
+          graph.show_values: true
+          graph.x_axis.axis_enabled: true
+          graph.x_axis.labels_enabled: false
+          graph.y_axis.labels_enabled: false
+          series_settings:
+            ca: {color: "#0F8A72", title: Chiffre d'affaires}
+          column_settings:
+            '["name","ca"]': {number_style: currency, currency: EUR, currency_style: symbol, decimals: 0}
+        sql: |
+          SELECT CASE c.segment WHEN 'consumer' THEN 'Particulier' WHEN 'business' THEN 'Entreprise'
+                 WHEN 'premium' THEN 'Premium' ELSE 'Inconnu' END AS segment,
+                 SUM(i.line_amount) AS ca
+          FROM silver.orders o
+          JOIN silver.order_items i ON i.order_id = o.order_id
+          LEFT JOIN silver.customers c ON c.customer_id = o.customer_id
+          WHERE o.order_date = current_date AND o.status <> 'cancelled'
+          GROUP BY 1 ORDER BY 2 DESC
+
+      - name: Dernières commandes
+        at: [11, 0, 14, 8]
+        display: table
+        settings:
+          column_settings:
+            '["name","montant"]': {number_style: currency, currency: EUR, currency_style: symbol, column_title: Montant}
+            '["name","heure"]': {column_title: Heure (UTC)}
+            '["name","client"]': {column_title: Client}
+            '["name","ville"]': {column_title: Ville}
+            '["name","etat"]': {column_title: État}
+            '["name","commande"]': {column_title: Commande}
+        sql: |
+          SELECT date_format(o.order_ts, '%H:%i:%s') AS heure,
+                 COALESCE(c.first_name || ' ' || c.last_name, o.customer_id) AS client,
+                 COALESCE(c.city, 'inconnue') AS ville,
+                 o.total_amount AS montant,
+                 CASE o.status WHEN 'created' THEN 'Créée' WHEN 'processing' THEN 'En préparation'
+                   WHEN 'shipped' THEN 'Expédiée' WHEN 'delivered' THEN 'Livrée' ELSE 'Annulée' END AS etat,
+                 substr(o.order_id, 1, 17) AS commande
+          FROM silver.orders o LEFT JOIN silver.customers c ON c.customer_id = o.customer_id
+          WHERE o.order_date = current_date
+          ORDER BY o.order_ts DESC LIMIT 15
+
+      - name: Produits les plus vendus aujourd'hui
+        at: [11, 14, 10, 8]
+        display: row
+        settings:
+          graph.dimensions: [produit]
+          graph.metrics: [unites]
+          graph.show_values: true
+          graph.x_axis.labels_enabled: false
+          graph.y_axis.labels_enabled: false
+          series_settings:
+            unites: {color: "#1F5FBF", title: Unités vendues}
+        sql: |
+          SELECT p.name || ' (' || substr(p.product_id, 6) || ')' AS produit, SUM(i.quantity) AS unites
+          FROM silver.orders o
+          JOIN silver.order_items i ON i.order_id = o.order_id
+          JOIN silver.products p ON p.product_id = i.product_id
+          WHERE o.order_date = current_date AND o.status <> 'cancelled'
+          GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 8
+
+  # ---------------------------------------------------------------------------
+  - name: Business
+    cards:
+      - at: [0, 0, 24, 1]
+        text: "**Les chiffres de référence.** Ces tables Gold sont recalculées à chaque lot batch par Airflow et Spark. Elles bougent quand un lot se termine, pas à chaque commande."
+
+      - name: Chiffre d'affaires par jour
+        description: Table gold.daily_sales, 30 derniers jours complets.
+        at: [1, 0, 16, 7]
+        display: bar
+        settings:
+          graph.dimensions: [jour]
+          graph.metrics: [ca]
+          graph.x_axis.labels_enabled: false
+          graph.y_axis.labels_enabled: false
+          series_settings:
+            ca: {color: "#1F5FBF", title: Chiffre d'affaires}
+          column_settings:
+            '["name","ca"]': {number_style: currency, currency: EUR, currency_style: symbol, decimals: 0}
+        sql: |
+          SELECT order_date AS jour, revenue AS ca FROM gold.daily_sales
+          WHERE order_date >= current_date - INTERVAL '30' DAY AND order_date < current_date
+          ORDER BY 1
+
+      - name: Chiffre d'affaires par catégorie
+        description: Table gold.revenue_by_category, toutes les dates.
+        at: [1, 16, 8, 7]
+        display: row
+        settings:
+          graph.dimensions: [categorie]
+          graph.metrics: [ca]
+          graph.show_values: true
+          graph.x_axis.labels_enabled: false
+          graph.y_axis.labels_enabled: false
+          series_settings:
+            ca: {color: "#C8791A", title: Chiffre d'affaires}
+          column_settings:
+            '["name","ca"]': {number_style: currency, currency: EUR, currency_style: symbol, decimals: 0}
+        sql: |
+          SELECT CASE category WHEN 'electronics' THEN 'Électronique' WHEN 'home' THEN 'Maison'
+                   WHEN 'fashion' THEN 'Mode' WHEN 'books' THEN 'Livres' WHEN 'sports' THEN 'Sport'
+                   ELSE 'Inconnue' END AS categorie,
+                 SUM(revenue) AS ca
+          FROM gold.revenue_by_category GROUP BY 1 ORDER BY 2 DESC
+
+      - name: Valeur des clients par segment
+        description: "Table gold.orders_by_customer. À comparer : le nombre de clients et ce que chacun rapporte."
+        at: [8, 0, 12, 5]
+        display: table
+        settings:
+          column_settings:
+            '["name","segment"]': {column_title: Segment}
+            '["name","clients"]': {column_title: Clients}
+            '["name","commandes"]': {column_title: Commandes par client, decimals: 1}
+            '["name","ca"]': {number_style: currency, currency: EUR, currency_style: symbol, decimals: 0, column_title: Chiffre d'affaires}
+            '["name","par_client"]': {number_style: currency, currency: EUR, currency_style: symbol, decimals: 0, column_title: Par client}
+        sql: |
+          SELECT CASE segment WHEN 'consumer' THEN 'Particulier' WHEN 'business' THEN 'Entreprise'
+                 WHEN 'premium' THEN 'Premium' ELSE 'Inconnu' END AS segment,
+                 COUNT(*) AS clients, AVG(CAST(orders_count AS double)) AS commandes,
+                 SUM(lifetime_revenue) AS ca, AVG(lifetime_revenue) AS par_client
+          FROM gold.orders_by_customer GROUP BY 1 ORDER BY 4 DESC
+
+      - name: Chiffre d'affaires par pays
+        at: [8, 12, 12, 5]
+        display: row
+        settings:
+          graph.dimensions: [pays]
+          graph.metrics: [ca]
+          graph.show_values: true
+          graph.x_axis.labels_enabled: false
+          graph.y_axis.labels_enabled: false
+          series_settings:
+            ca: {color: "#1F5FBF", title: Chiffre d'affaires}
+          column_settings:
+            '["name","ca"]': {number_style: currency, currency: EUR, currency_style: symbol, decimals: 0}
+        sql: |
+          SELECT CASE country WHEN 'Morocco' THEN 'Maroc' WHEN 'France' THEN 'France'
+                 WHEN 'Spain' THEN 'Espagne' WHEN 'Italy' THEN 'Italie' ELSE 'Inconnu' END AS pays,
+                 SUM(lifetime_revenue) AS ca
+          FROM gold.orders_by_customer GROUP BY 1 ORDER BY 2 DESC
+
+      - name: Paiements réussis par moyen de paiement
+        description: Table gold.payment_success_metrics. Un taux bas signale des ventes perdues.
+        at: [13, 0, 12, 6]
+        display: row
+        settings:
+          graph.dimensions: [moyen]
+          graph.metrics: [taux]
+          graph.show_values: true
+          graph.x_axis.labels_enabled: false
+          graph.y_axis.labels_enabled: false
+          series_settings:
+            taux: {color: "#0F8A72", title: Paiements réussis}
+          column_settings:
+            '["name","taux"]': {number_style: percent, decimals: 1}
+        sql: |
+          SELECT CASE method WHEN 'card' THEN 'Carte' WHEN 'paypal' THEN 'PayPal'
+                 WHEN 'bank_transfer' THEN 'Virement' ELSE 'À la livraison' END AS moyen,
+                 CAST(SUM(successful) AS double) / SUM(attempts) AS taux
+          FROM gold.payment_success_metrics GROUP BY 1 ORDER BY 2 DESC
+
+      - name: Annulations par canal de vente
+        description: Table gold.cancellation_metrics.
+        at: [13, 12, 12, 6]
+        display: row
+        settings:
+          graph.dimensions: [canal]
+          graph.metrics: [taux]
+          graph.show_values: true
+          graph.x_axis.labels_enabled: false
+          graph.y_axis.labels_enabled: false
+          series_settings:
+            taux: {color: "#B8432F", title: Commandes annulées}
+          column_settings:
+            '["name","taux"]': {number_style: percent, decimals: 1}
+        sql: |
+          SELECT CASE channel WHEN 'web' THEN 'Site web' WHEN 'mobile' THEN 'Mobile'
+                 WHEN 'store' THEN 'Magasin' ELSE 'Inconnu' END AS canal,
+                 CAST(SUM(cancelled_orders) AS double) / SUM(orders_count) AS taux
+          FROM gold.cancellation_metrics GROUP BY 1 ORDER BY 2 DESC
+
+  # ---------------------------------------------------------------------------
+  - name: Qualité des données
+    cards:
+      - at: [0, 0, 24, 1]
+        text: "**Peut-on faire confiance aux chiffres ?** Une donnée invalide n'est jamais effacée en silence : elle est mise de côté avec la règle qu'elle ne respecte pas."
+
+      - name: Lignes refusées par règle
+        description: Table governance.rejected_records. Une ligne peut enfreindre plusieurs règles.
+        at: [1, 0, 12, 9]
+        display: row
+        settings:
+          graph.dimensions: [regle]
+          graph.metrics: [lignes]
+          graph.show_values: true
+          graph.x_axis.labels_enabled: false
+          graph.y_axis.labels_enabled: false
+          series_settings:
+            lignes: {color: "#B8432F", title: Lignes refusées}
+        sql: |
+          SELECT reason AS regle, COUNT(*) AS lignes
+          FROM governance.rejected_records CROSS JOIN UNNEST(reasons) AS r(reason)
+          GROUP BY 1 ORDER BY 2 DESC LIMIT 12
+
+      - name: Dernières étapes exécutées
+        description: Table governance.pipeline_runs.
+        at: [1, 12, 12, 9]
+        display: table
+        settings:
+          column_settings:
+            '["name","fin"]': {column_title: Fin (UTC)}
+            '["name","etape"]': {column_title: Étape}
+            '["name","etat"]': {column_title: État}
+            '["name","secondes"]': {column_title: Secondes, decimals: 0}
+            '["name","ecrites"]': {column_title: Lignes écrites}
+            '["name","refusees"]': {column_title: Refusées}
+        sql: |
+          SELECT date_format(finished_at, '%d/%m %H:%i:%s') AS fin, step AS etape,
+                 CASE status WHEN 'success' THEN 'Réussie' ELSE 'Échouée' END AS etat,
+                 duration_seconds AS secondes, rows_written AS ecrites, rows_rejected AS refusees
+          FROM governance.pipeline_runs ORDER BY finished_at DESC LIMIT 20
+
+      - name: Lignes dans chaque couche
+        description: Bronze garde tout, Silver garde ce qui est valide.
+        at: [10, 0, 24, 5]
+        display: table
+        settings:
+          column_settings:
+            '["name","donnee"]': {column_title: Donnée}
+            '["name","bronze"]': {column_title: Bronze (tout ce qui est reçu)}
+            '["name","silver"]': {column_title: Silver (valide et sans doublon)}
+        sql: |
+          SELECT 'Événements reçus en direct' AS donnee,
+                 (SELECT COUNT(*) FROM bronze.order_events) AS bronze,
+                 (SELECT COUNT(*) FROM silver.order_events) AS silver
+          UNION ALL SELECT 'Commandes des lots batch',
+                 (SELECT COUNT(*) FROM bronze.orders),
+                 (SELECT COUNT(*) FROM silver.orders WHERE _source = 'batch')
+          UNION ALL SELECT 'Clients', (SELECT COUNT(*) FROM bronze.customers),
+                 (SELECT COUNT(*) FROM silver.customers)
+          UNION ALL SELECT 'Produits', (SELECT COUNT(*) FROM bronze.products),
+                 (SELECT COUNT(*) FROM silver.products)

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zellij, la boutique du Composable Lakehouse</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#boutique" aria-label="Zellij, retour à la boutique">
+    <img src="icon.svg" alt="" width="34" height="34"><span>Zellij</span>
+  </a>
+  <nav class="views" aria-label="Pages">
+    <a href="#boutique" data-view="shop">Boutique</a>
+    <a href="#tableau" data-view="board">Tableau de bord</a>
+  </nav>
+  <fieldset class="traffic">
+    <legend>Autres visiteurs</legend>
+    <label><input type="radio" name="traffic" value="0"><span>Aucun</span></label>
+    <label><input type="radio" name="traffic" value="2"><span>Calme</span></label>
+    <label><input type="radio" name="traffic" value="5"><span>Animé</span></label>
+    <label><input type="radio" name="traffic" value="10"><span>Soldes</span></label>
+  </fieldset>
+</header>
+
+<main id="shop" class="layout">
+  <section class="store" aria-label="Boutique">
+    <div class="shelf-head">
+      <h1>Remplis un panier, puis suis ta commande jusqu'aux tables Gold.</h1>
+      <div class="filters" id="filters" role="group" aria-label="Catégories"></div>
+    </div>
+    <ul class="shelf" id="shelf"></ul>
+    <button class="more" id="more" type="button">Voir plus de produits</button>
+
+    <form class="basket" id="basket" aria-label="Panier">
+      <div class="basket-sum">
+        <strong id="total">Panier vide</strong>
+        <span id="count">Choisis un produit</span>
+      </div>
+      <label>Client<select id="customer"></select></label>
+      <label>Paiement
+        <select id="method">
+          <option value="card">Carte</option>
+          <option value="paypal">PayPal</option>
+          <option value="bank_transfer">Virement</option>
+          <option value="cash_on_delivery">À la livraison</option>
+          <option value="refused">Carte refusée (test)</option>
+        </select>
+      </label>
+      <button type="button" class="quiet" id="empty" hidden>Vider</button>
+      <button type="submit" class="buy" id="buy" disabled>Commander</button>
+    </form>
+  </section>
+
+  <aside class="backstage" aria-label="Dans les coulisses">
+    <h2>Dans les coulisses</h2>
+
+    <section aria-labelledby="journey-title">
+      <div class="row">
+        <h3 id="journey-title">Trajet de la commande</h3>
+        <select id="orders" aria-label="Commande suivie" hidden></select>
+      </div>
+      <div id="journey"></div>
+      <div class="actions">
+        <button type="button" id="cancel" hidden>Annuler</button>
+        <button type="button" id="invalid">Tester une commande invalide</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="layers-title">
+      <h3 id="layers-title">Les tables en ce moment</h3>
+      <dl class="layers" id="layers"></dl>
+    </section>
+
+    <section aria-labelledby="batch-title">
+      <h3 id="batch-title">Lot batch des jours passés</h3>
+      <p id="batch-intro">Cinq fichiers arrivent d'un coup. Airflow lance alors Spark, étape par étape.</p>
+      <form class="drop" id="drop">
+        <label>Durée
+          <select id="days">
+            <option value="1">1 jour</option>
+            <option value="7">7 jours</option>
+            <option value="30">30 jours</option>
+          </select>
+        </label>
+        <button type="submit" id="drop-button">Déposer un lot</button>
+      </form>
+      <div id="batch" aria-live="polite"></div>
+    </section>
+  </aside>
+</main>
+
+<main id="board" class="board" hidden>
+  <p id="board-wait">Le tableau de bord se prépare. Au premier démarrage, cela prend quelques minutes.</p>
+  <iframe id="board-frame" title="Tableau de bord Metabase" hidden></iframe>
+</main>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

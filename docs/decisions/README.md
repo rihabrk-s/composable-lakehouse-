@@ -9,3 +9,4 @@
 | [0005](0005-one-silver-layer.md) | Batch and streaming share the same Silver tables |
 | [0006](0006-airflow-runs-drivers.md) | Airflow starts Spark drivers; streaming is a separate service |
 | [0007](0007-own-quality-framework.md) | A small PySpark quality framework instead of Great Expectations |
+| [0008](0008-trino-and-metabase.md) | Trino and Metabase serve the tables to people |
