@@ -51,7 +51,7 @@ RUN pip3 install --no-cache-dir -r /tmp/requirements.txt
 # and next to PySpark, so that the Airflow image below receives it too.
 RUN pip3 install --no-cache-dir --no-deps --target /opt/spark/python delta-spark==4.3.1
 
-COPY config/spark/spark-defaults.conf config/spark/log4j2.properties /opt/spark/conf/
+COPY config/spark/spark-defaults.conf config/spark/log4j2.properties config/spark/metrics.properties /opt/spark/conf/
 
 ENV PATH="/opt/spark/bin:${PATH}" \
     PYTHONPATH="/opt/lakehouse/src:/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.9-src.zip" \

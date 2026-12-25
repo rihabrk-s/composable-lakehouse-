@@ -115,7 +115,8 @@ def test_stream_end_to_end_with_restart(stream):
     assert all(letter["reasons"] and letter["original_value"] for letter in letters)
 
     # Live orders are in the same Silver tables as batch orders.
-    valid = {json.loads(m.value)["event_id"]: json.loads(m.value) for m in published if m.kind in ("normal", "late")}
+    sent = [json.loads(m.value) for m in published if m.kind in ("normal", "late")]
+    valid = {event["event_id"]: event for event in sent}
     created = {e["order_id"] for e in valid.values() if e["event_type"] == "order_created"}
     cancelled = {e["order_id"] for e in valid.values() if e["event_type"] == "order_cancelled"}
     orders = {row["order_id"]: row["status"] for row in storage.read(silver("orders")).collect()}
@@ -129,7 +130,8 @@ def test_repeated_micro_batch_changes_nothing(stream, spark):
     """Spark repeats a micro-batch after a crash between its work and its commit."""
     context, publish = stream
     simulator = EventSimulator(6, master_data(1, 20, 10), Imperfections())
-    publish(as_messages(m for _ in range(40) for m in simulator.messages(datetime.now(timezone.utc))))
+    now = datetime.now(timezone.utc)
+    publish(as_messages(m for _ in range(40) for m in simulator.messages(now)))
     pipeline = StreamingPipeline(context)
     pipeline.start(available_now=True)
     tables = [SILVER_EVENTS, silver("orders"), silver("order_items"), silver("payments")]
@@ -149,7 +151,9 @@ def test_repeated_micro_batch_changes_nothing(stream, spark):
 
 def created_event(moment, total="10.00"):
     order_id = f"T-{uuid.uuid4()}"
-    item = {"order_item_id": f"{order_id}-1", "product_id": "P1", "quantity": 1, "unit_price": total}
+    item = {
+        "order_item_id": f"{order_id}-1", "product_id": "P1", "quantity": 1, "unit_price": total,
+    }  # fmt: skip
     event = {
         "event_id": str(uuid.uuid4()), "event_type": "order_created", "event_version": 1,
         "event_time": moment.strftime("%Y-%m-%dT%H:%M:%SZ"), "order_id": order_id,
@@ -166,9 +170,9 @@ def test_event_after_watermark_is_reconciled(stream):
     old_minute = now - timedelta(minutes=50)
 
     def old_count():
-        rows = context.storage.read(ORDERS_PER_MINUTE).collect()
-        wanted = old_minute.replace(second=0, tzinfo=None)
-        return [r["orders_created"] for r in rows if r["minute_start"].replace(tzinfo=None) == wanted]
+        minute = F.lit(old_minute.replace(second=0))
+        rows = context.storage.read(ORDERS_PER_MINUTE).where(F.col("minute_start") == minute)
+        return [row["orders_created"] for row in rows.collect()]
 
     for events in ([created_event(old_minute), created_event(now)], [created_event(now)]):
         publish(events)

@@ -24,9 +24,7 @@ RULES = RuleSet(
     unique_key=UniqueKey("id", "version"),
     malformed="broken",
 )
-SCHEMA = (
-    "id string, kind string, amount int, parent_id string, version int, broken boolean"
-)
+SCHEMA = "id string, kind string, amount int, parent_id string, version int, broken boolean"
 
 
 @pytest.fixture

@@ -66,7 +66,10 @@ CONTRACTS: dict[str, Contract] = {
     contract.entity: contract
     for contract in (
         Contract(
-            "customers", 1, "customer_id", "updated_at",
+            "customers",
+            1,
+            "customer_id",
+            "updated_at",
             (
                 Field("customer_id", "string"),
                 Field("first_name", "string", required=False),
@@ -80,7 +83,10 @@ CONTRACTS: dict[str, Contract] = {
             ),
         ),
         Contract(
-            "products", 1, "product_id", "updated_at",
+            "products",
+            1,
+            "product_id",
+            "updated_at",
             (
                 Field("product_id", "string"),
                 Field("name", "string"),
@@ -92,7 +98,10 @@ CONTRACTS: dict[str, Contract] = {
             ),
         ),
         Contract(
-            "orders", 1, "order_id", "updated_at",
+            "orders",
+            1,
+            "order_id",
+            "updated_at",
             (
                 Field("order_id", "string"),
                 Field("customer_id", "string"),
@@ -105,7 +114,10 @@ CONTRACTS: dict[str, Contract] = {
             ),
         ),
         Contract(
-            "order_items", 1, "order_item_id", "order_item_id",
+            "order_items",
+            1,
+            "order_item_id",
+            "order_item_id",
             (
                 Field("order_item_id", "string"),
                 Field("order_id", "string"),
@@ -115,7 +127,10 @@ CONTRACTS: dict[str, Contract] = {
             ),
         ),
         Contract(
-            "payments", 1, "payment_id", "payment_ts",
+            "payments",
+            1,
+            "payment_id",
+            "payment_ts",
             (
                 Field("payment_id", "string"),
                 Field("order_id", "string"),

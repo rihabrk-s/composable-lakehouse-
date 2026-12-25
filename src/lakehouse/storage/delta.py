@@ -135,9 +135,8 @@ class DeltaStorageAdapter(StorageAdapter):
 
     def get_table_metadata(self, table: TableRef) -> TableMetadata:
         delta_table = DeltaTable.forPath(self._spark, self._require(table))
-        detail = delta_table.detail().first()
-        version = delta_table.history(1).first()
-        assert detail is not None and version is not None
+        detail = delta_table.detail().collect()[0]
+        version = delta_table.history(1).collect()[0]
         return TableMetadata(
             table=table,
             format="delta",

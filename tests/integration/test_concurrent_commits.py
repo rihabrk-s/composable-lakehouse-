@@ -20,7 +20,8 @@ root, writer = sys.argv[1:]
 spark = build_session("writer", {"spark.master": "local[1]", "spark.ui.enabled": "false"})
 storage = DeltaStorageAdapter(spark, root, commit_retries=10, commit_backoff_seconds=0.2)
 for number in range(8):
-    storage.write(spark.createDataFrame([(writer, number)], "writer string, n int"), silver("shared"))
+    row = spark.createDataFrame([(writer, number)], "writer string, n int")
+    storage.write(row, silver("shared"))
 """
 
 

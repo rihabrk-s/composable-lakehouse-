@@ -103,9 +103,7 @@ def event_ruleset() -> RuleSet:
             castable("event_time", "event_time_raw"),
             allowed("event_type", EVENT_TYPES),
             business("event_version_supported", "event_version IS NULL OR event_version <> 1"),
-            business(
-                "event_time_not_in_future", "event_time > ingested_at + INTERVAL 5 MINUTES"
-            ),
+            business("event_time_not_in_future", "event_time > ingested_at + INTERVAL 5 MINUTES"),
             required("customer_id", when=_IS_CREATED),
             business(
                 "order_items_valid",
@@ -114,7 +112,8 @@ def event_ruleset() -> RuleSet:
                 "OR i.quantity <= 0 OR i.unit_price IS NULL OR i.unit_price <= 0))",
             ),
             business(
-                "total_amount_valid", f"{_IS_CREATED} AND (total_amount IS NULL OR total_amount < 0)"
+                "total_amount_valid",
+                f"{_IS_CREATED} AND (total_amount IS NULL OR total_amount < 0)",
             ),
             business(
                 "new_status_allowed",
@@ -122,9 +121,7 @@ def event_ruleset() -> RuleSet:
                 "status NOT IN ('processing', 'shipped', 'delivered'))",
             ),
             required("payment_id", when=_IS_PAYMENT),
-            business(
-                "payment_amount_valid", f"{_IS_PAYMENT} AND (amount IS NULL OR amount <= 0)"
-            ),
+            business("payment_amount_valid", f"{_IS_PAYMENT} AND (amount IS NULL OR amount <= 0)"),
             Rule("event_id_not_seen_before", "duplicate", "already_seen"),
             Rule("late_event", "timeliness", "is_late", Severity.WARN),
         ),

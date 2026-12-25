@@ -391,7 +391,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(minio_bucket_usage_total_bytes)",
+          "expr": "sum(minio_cluster_usage_total_bytes)",
           "legendFormat": "lakehouse"
         }
       ]

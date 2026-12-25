@@ -44,9 +44,7 @@ def test_append_and_overwrite(storage, frame):
 def test_replace_where_touches_only_matching_rows(storage, frame):
     storage.write(frame((1, "a", "x"), (2, "b", "y")), TABLE, partition_by=["batch"])
     for _ in range(2):
-        storage.write(
-            frame((3, "c", "y")), TABLE, mode="overwrite", replace_where="batch = 'y'"
-        )
+        storage.write(frame((3, "c", "y")), TABLE, mode="overwrite", replace_where="batch = 'y'")
     assert rows(storage) == [(1, "a", "x"), (3, "c", "y")]
 
 
@@ -63,7 +61,9 @@ def test_merge_creates_updates_and_inserts(storage, frame):
 
 def test_merge_respects_condition_and_insert_only(storage, frame):
     storage.merge(frame((1, "b", "x")), TABLE, ["id"])
-    storage.merge(frame((1, "a", "x")), TABLE, ["id"], update_condition="source.value > target.value")
+    storage.merge(
+        frame((1, "a", "x")), TABLE, ["id"], update_condition="source.value > target.value"
+    )
     storage.merge(frame((1, "z", "x"), (2, "n", "x")), TABLE, ["id"], update=False)
     assert rows(storage) == [(1, "b", "x"), (2, "n", "x")]
 
@@ -78,8 +78,10 @@ def test_new_columns_are_added(storage, frame):
 
 def test_changed_column_type_is_refused(storage, frame):
     storage.write(frame((1, "a", "x")), TABLE)
-    with pytest.raises(Exception, match="(?i)merge fields|incompatible|cannot|failed"):
-        storage.write(frame(("one", ["a"], "x"), schema="id string, value array<string>, batch string"), TABLE)
+    with pytest.raises(Exception, match=r"(?i)merge fields|incompatible|cannot|failed"):
+        storage.write(
+            frame(("one", ["a"], "x"), schema="id string, value array<string>, batch string"), TABLE
+        )
     assert rows(storage) == [(1, "a", "x")]
 
 

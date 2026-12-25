@@ -13,4 +13,5 @@ scrape_configs:
     static_configs: [{targets: ["minio:9000"]}]
   - job_name: spark-master
     metrics_path: /metrics/master/prometheus
+    fallback_scrape_protocol: PrometheusText0.0.4  # Spark labels its metrics as HTML
     static_configs: [{targets: ["spark-master:8080"]}]

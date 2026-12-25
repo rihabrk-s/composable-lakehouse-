@@ -80,7 +80,11 @@ class EventSimulator:
             steps.append(
                 (
                     "payment_failed",
-                    {**payment, "payment_id": f"PAY-{order_id}-1", "failure_reason": "card_expired"},
+                    {
+                        **payment,
+                        "payment_id": f"PAY-{order_id}-1",
+                        "failure_reason": "card_expired",
+                    },
                 )
             )
         if rng.random() < 0.1:

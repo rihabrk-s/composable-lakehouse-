@@ -14,6 +14,7 @@ class JsonFormatter(logging.Formatter):
     """Format records as JSON, keeping any ``extra`` fields."""
 
     def format(self, record: logging.LogRecord) -> str:
+        """Return ``record`` as one line of JSON."""
         entry = {
             "timestamp": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
             "level": record.levelname,

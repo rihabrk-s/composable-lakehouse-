@@ -40,7 +40,7 @@ producer:
 
 streaming:
   checkpoint_root: ${CHECKPOINT_ROOT:-s3a://lakehouse/_checkpoints}
-  trigger_interval: ${STREAM_TRIGGER:-15 seconds}
+  trigger_interval: ${STREAM_TRIGGER:-30 seconds}
   max_offsets_per_trigger: 5000
   starting_offsets: earliest
   watermark: 10 minutes               # how long a minute stays open for late events

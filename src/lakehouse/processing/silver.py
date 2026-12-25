@@ -23,9 +23,7 @@ def apply_contract(df: DataFrame, contract: Contract) -> DataFrame:
     The trimmed originals stay in the ``_raw`` struct, so that rules can tell a
     missing value from one that failed to convert. Other columns are kept.
     """
-    trimmed = {
-        item.name: F.nullif(F.trim(F.col(item.name)), F.lit("")) for item in contract.fields
-    }
+    trimmed = {item.name: F.nullif(F.trim(F.col(item.name)), F.lit("")) for item in contract.fields}
     typed = {}
     for item in contract.fields:
         value = F.col(f"_raw.{item.name}").try_cast(item.type)
@@ -112,9 +110,7 @@ def transform_entity(context: JobContext, entity: str, batch_id: str) -> int:
                     "_processed_at": F.current_timestamp(),
                 }
             )
-            storage.merge(
-                clean, silver(entity), [contract.primary_key], UPDATE_CONDITION[entity]
-            )
+            storage.merge(clean, silver(entity), [contract.primary_key], UPDATE_CONDITION[entity])
             run.rows_written = result.rows_checked - result.rows_rejected
         finally:
             result.release()

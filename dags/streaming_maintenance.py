@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import DAG
+
 from lakehouse.orchestration.commands import spark_job
 
 with DAG(

@@ -159,8 +159,7 @@ def validate(
             F.count_if(F.array_contains(source[severity], name)).alias(f"rule_{i}")
             for i, (name, _, severity) in enumerate(described)
         ],
-    ).first()
-    assert counts is not None
+    ).collect()[0]
 
     return ValidationResult(
         valid=checked.where(F.size("_errors") == 0).drop("_errors", "_warnings"),

@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 Tables = dict[str, "DataFrame"]
 
 
-
 def _is_cancelled() -> Column:
     return F.col("status") == "cancelled"
 
@@ -193,7 +192,7 @@ def _check_gold(context: JobContext, tables: Tables, batch_id: str) -> None:
     """Reconcile Gold totals with each other and with Silver."""
 
     def total(df: DataFrame, column: str) -> object:
-        return df.agg(F.coalesce(F.sum(column), F.lit(0))).first()[0]
+        return df.agg(F.coalesce(F.sum(column), F.lit(0))).collect()[0][0]
 
     storage = context.storage
     sales = storage.read(gold("daily_sales"))

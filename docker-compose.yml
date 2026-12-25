@@ -274,7 +274,7 @@ services:
     command: ["python3", "-m", "lakehouse.streaming.app"]
     environment:
       <<: *storage-env
-      STREAM_TRIGGER: ${STREAM_TRIGGER:-15 seconds}
+      STREAM_TRIGGER: ${STREAM_TRIGGER:-30 seconds}
     ports:
       - "127.0.0.1:4040:4040"
     depends_on:

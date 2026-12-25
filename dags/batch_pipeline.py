@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import DAG, Param
+
 from lakehouse.orchestration.commands import generate_batch, spark_job
 
 # By default a run processes the day before it was due.

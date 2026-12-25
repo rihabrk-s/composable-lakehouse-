@@ -14,8 +14,9 @@ src = ["src"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "B", "D", "ANN", "S", "RUF"]
 ignore = [
-    "D105", "D107", "D203", "D213",  # docstrings on __init__ and magic methods; style choices
+    "D105", "D107", "D203", "D213", "D401",  # docstrings on __init__ and magic methods; style choices
     "ANN401",                         # Any is right for parsed JSON and YAML
+    "N812",                           # "functions as F" is the usual PySpark import
     "S311",                           # random is used for synthetic data, not security
     "B905",                           # zip lengths are equal by construction
 ]
