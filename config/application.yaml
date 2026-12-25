@@ -1,0 +1,51 @@
+# Application settings. ${NAME:-default} is replaced from the environment.
+# Secrets do not belong here: see .env.example.
+
+storage:
+  format: delta                       # adapter name, see lakehouse.storage.factory
+  root: ${LAKEHOUSE_ROOT:-s3a://lakehouse}
+  commit_retries: 5                   # retries after a concurrent Delta commit
+  commit_backoff_seconds: 1.0
+
+batch:
+  landing_dir: ${LANDING_DIR:-/opt/lakehouse/data/landing}
+  # The pipeline fails when a larger share of an entity's rows is rejected.
+  max_rejection_rate: 0.20
+  sources:                            # processed in this order (parents first)
+    customers: {file: customers.csv, format: csv}
+    products: {file: products.json, format: json}
+    orders: {file: orders.csv, format: csv}
+    order_items: {file: order_items.csv, format: csv}
+    payments: {file: payments.csv, format: csv}
+
+generator:
+  seed: ${GENERATOR_SEED:-42}
+  customers: 500
+  products: 120
+  orders_per_day: 200
+  defect_rate: 0.02                   # share of rows deliberately damaged
+
+kafka:
+  bootstrap_servers: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:19092}
+  topics:
+    orders: orders.events
+    payments: payments.events
+    dead_letter: lakehouse.dlq
+
+producer:
+  events_per_second: ${EVENTS_PER_SECOND:-5}
+  duplicate_rate: 0.02
+  late_rate: 0.03
+  malformed_rate: 0.02
+
+streaming:
+  checkpoint_root: ${CHECKPOINT_ROOT:-s3a://lakehouse/_checkpoints}
+  trigger_interval: ${STREAM_TRIGGER:-15 seconds}
+  max_offsets_per_trigger: 5000
+  starting_offsets: earliest
+  watermark: 10 minutes               # how long a minute stays open for late events
+  metrics_port: 9108
+
+monitoring:
+  exporter_port: 9109
+  refresh_seconds: 30

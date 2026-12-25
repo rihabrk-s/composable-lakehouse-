@@ -1,0 +1,27 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers -p no:cacheprovider"
+markers = [
+    "services: needs the running Kafka and MinIO containers",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "D", "ANN", "S", "RUF"]
+ignore = [
+    "D105", "D107", "D203", "D213",  # docstrings on __init__ and magic methods; style choices
+    "ANN401",                         # Any is right for parsed JSON and YAML
+    "S311",                           # random is used for synthetic data, not security
+    "B905",                           # zip lengths are equal by construction
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "ANN", "S101", "S603"]
+"src/lakehouse/storage/delta.py" = ["D102"]            # documented on the port
+"src/lakehouse/monitoring/stream_metrics.py" = ["N802", "D102"]  # names set by Spark
+"src/lakehouse/governance/contracts.py" = ["E501"]

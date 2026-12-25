@@ -1,0 +1,4 @@
+# Test and lint tools, installed only in the "dev" image.
+pytest==9.0.3
+pytest-cov==7.1.0
+ruff==0.17.8
