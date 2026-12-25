@@ -1,4 +1,4 @@
-"""Kafka to Gold through the real broker."""
+"""Kafka to Gold through the real broker, with tables and checkpoints in MinIO."""
 
 import json
 import uuid
@@ -24,11 +24,15 @@ pytestmark = pytest.mark.services
 
 
 @pytest.fixture
-def stream(make_context):
+def stream(make_context, s3_root):
     """A context with its own topics, and a function that publishes messages."""
     suffix = uuid.uuid4().hex[:8]
     topics = {name: f"test.{name}.{suffix}" for name in ("orders", "payments", "dead_letter")}
-    context = make_context(kafka__topics=topics)
+    context = make_context(
+        kafka__topics=topics,
+        storage__root=s3_root,
+        streaming__checkpoint_root=f"{s3_root}/_checkpoints",
+    )
     servers = {"bootstrap.servers": context.config.get("kafka.bootstrap_servers")}
     admin = AdminClient(servers)
     for future in admin.create_topics([NewTopic(t, 2, 1) for t in topics.values()]).values():
